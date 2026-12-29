@@ -17,8 +17,8 @@ Membuka `index.html` langsung (klik dua kali) tidak akan jalan, harus lewat serv
 
 ## Pengaturan pertama (wajib)
 
-1. Buka `/server/`. File `server/kode-setup.php` otomatis dibuat.
-2. Buka file itu lewat file manager, salin kodenya, lalu buat kata sandi admin.
+1. Buka `/server/` **segera setelah web diunggah**. Siapa pun yang pertama membukanya bisa membuat akun admin.
+2. Buat username dan kata sandi (minimal 8 karakter), lalu masuk. Keduanya bisa diganti di tab **Pengaturan**.
 3. Di tab **Pengaturan**, isi:
    - **Nomor WhatsApp toko**. Tanpa ini pembeli belum bisa memesan.
    - **Gmail pengirim** dan **App Password** (Akun Google → Keamanan → Verifikasi 2 langkah → Sandi aplikasi). Bukan kata sandi Gmail biasa.
@@ -81,4 +81,4 @@ Bentuk baju di 3D adalah perkiraan memakai motif dari foto, bukan replika jahita
 - Pakai **HTTPS**.
 - Folder `server/` harus bisa ditulis oleh PHP.
 - Data pelanggan dan App Password tersimpan di `server/data.php`. File ini tidak tampil di browser selama PHP aktif. Jangan unggah ke Git (sudah ada di `.gitignore`) dan cadangkan secara berkala.
-- Lupa kata sandi admin: di `server/data.php`, ubah nilai `"password"` menjadi `""`, lalu buka `/server/` lagi.
+- Lupa username atau kata sandi: di `server/data.php`, ubah nilai `"password"` menjadi `""`, lalu buka `/server/` lagi.

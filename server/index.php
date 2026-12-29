@@ -13,11 +13,19 @@ header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'self'");
 
 const STATUSES = ['Baru', 'Diproses', 'Dikirim', 'Selesai', 'Batal'];
-const KODE_FILE = __DIR__ . '/kode-setup.php';
 
 function e($v): string
 {
     return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+}
+
+/** Mengembalikan pesan kesalahan, atau '' bila username dan sandi baru layak dipakai. */
+function check_account(string $user, string $pass): string
+{
+    if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $user)) {
+        return 'Username 3-30 karakter: huruf, angka, titik, - atau _.';
+    }
+    return strlen($pass) < 8 ? 'Kata sandi minimal 8 karakter.' : '';
 }
 
 function back(string $tab, string $msg = ''): never
@@ -28,17 +36,7 @@ function back(string $tab, string $msg = ''): never
 }
 
 $csrf = $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
-$hasPassword = db(function (array &$d) {
-    if ($d['password'] !== '') {
-        return true;
-    }
-    // Pemasangan pertama: hanya pemilik file server yang bisa membaca kode ini.
-    if ($d['setup'] === '' || !is_file(KODE_FILE)) {
-        $d['setup'] = bin2hex(random_bytes(4));
-        file_put_contents(KODE_FILE, "<?php exit; // KODE SETUP: {$d['setup']}\n");
-    }
-    return false;
-});
+$hasAccount = db(fn(array &$d) => $d['username'] !== '' && $d['password'] !== '');
 $logged = !empty($_SESSION['admin']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -47,38 +45,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $act = $_POST['act'] ?? '';
     $pass = (string) ($_POST['password'] ?? '');
+    $user = trim((string) ($_POST['username'] ?? ''));
 
-    if ($act === 'setup' && !$hasPassword) {
-        $msg = db(function (array &$d) use ($pass) {
-            if ($d['password'] !== '') {
-                return 'Kata sandi sudah dibuat.';
+    if ($act === 'setup' && !$hasAccount) {
+        $msg = db(function (array &$d) use ($user, $pass) {
+            if ($d['username'] !== '' && $d['password'] !== '') {
+                return 'Akun admin sudah dibuat.';
             }
-            if (!hash_equals($d['setup'], trim((string) ($_POST['kode'] ?? '')))) {
-                return 'Kode setup salah.';
+            if ($err = check_account($user, $pass)) {
+                return $err;
             }
-            if (strlen($pass) < 8) {
-                return 'Kata sandi minimal 8 karakter.';
-            }
+            $d['username'] = $user;
             $d['password'] = password_hash($pass, PASSWORD_DEFAULT);
-            $d['setup'] = '';
-            @unlink(KODE_FILE);
-            return 'Kata sandi dibuat, silakan masuk.';
+            return 'Akun dibuat, silakan masuk.';
         });
         back('pesanan', $msg);
     }
 
     if ($act === 'login') {
         // Maksimal 8 percobaan gagal per 15 menit untuk tiap alamat IP.
-        $msg = db(function (array &$d) use ($pass) {
+        $msg = db(function (array &$d) use ($user, $pass) {
             $now = time();
             $who = 'login:' . hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '');
             $d['hits'] = array_values(array_filter($d['hits'], fn($h) => $h[1] > $now - 900));
             if (count(array_filter($d['hits'], fn($h) => $h[0] === $who)) >= 8) {
                 return 'Terlalu banyak percobaan. Tunggu 15 menit.';
             }
-            if ($d['password'] === '' || !password_verify($pass, $d['password'])) {
+            if ($d['password'] === '' || !password_verify($pass, $d['password']) || strcasecmp($user, $d['username']) !== 0) {
                 $d['hits'][] = [$who, $now];
-                return 'Kata sandi salah.';
+                return 'Username atau kata sandi salah.';
             }
             return '';
         });
@@ -138,19 +133,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = send_gmail($s, 'Tes email toko', 'Kalau email ini masuk, pengaturan Gmail sudah benar.');
         back('pengaturan', $err ?: 'Email tes terkirim.');
     }
-    if ($act === 'password') {
-        if (strlen($pass) < 8) {
-            back('pengaturan', 'Kata sandi minimal 8 karakter.');
-        }
-        db(function (array &$d) use ($pass) {
-            $d['password'] = password_hash($pass, PASSWORD_DEFAULT);
+    if ($act === 'account') {
+        $msg = db(function (array &$d) use ($user, $pass) {
+            if (!password_verify((string) ($_POST['old_password'] ?? ''), $d['password'])) {
+                return 'Kata sandi lama salah.';
+            }
+            // Sandi baru boleh kosong bila hanya mengganti username.
+            if ($err = check_account($user, $pass === '' ? (string) $_POST['old_password'] : $pass)) {
+                return $err;
+            }
+            $d['username'] = $user;
+            if ($pass !== '') {
+                $d['password'] = password_hash($pass, PASSWORD_DEFAULT);
+            }
+            return 'Akun diperbarui.';
         });
-        back('pengaturan', 'Kata sandi diganti.');
+        back('pengaturan', $msg);
     }
     back('pesanan');
 }
 
-$data = $logged ? db(fn(array &$d) => ['orders' => $d['orders'], 'settings' => $d['settings']]) : null;
+$data = $logged ? db(fn(array &$d) => ['orders' => $d['orders'], 'settings' => $d['settings'], 'username' => $d['username']]) : null;
 
 // Rekap pelanggan per nomor telepon.
 $customers = [];

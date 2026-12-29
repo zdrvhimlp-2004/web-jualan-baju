@@ -17,7 +17,7 @@ function db(callable $fn)
     if ($raw !== '' && !is_array($data)) {
         throw new RuntimeException('File data rusak, periksa server/data.php.');
     }
-    $data = ($data ?: []) + ['settings' => [], 'orders' => [], 'password' => '', 'setup' => '', 'hits' => []];
+    $data = ($data ?: []) + ['settings' => [], 'orders' => [], 'username' => '', 'password' => '', 'hits' => []];
     $before = json_encode($data);
     $result = $fn($data);
     $after = json_encode($data);

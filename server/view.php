@@ -16,15 +16,16 @@
     <?= $token ?>
     <h1>Admin Si Kecil</h1>
     <?php if ($flash): ?><p class="flash"><?= e($flash) ?></p><?php endif ?>
-    <?php if (!$hasPassword): ?>
-      <p>Pemasangan pertama: buka file <code>server/kode-setup.php</code>, salin kodenya, lalu buat kata sandi.</p>
+    <?php if (!$hasAccount): ?>
+      <p>Pertama kali dibuka: buat username dan kata sandi admin.</p>
       <input type="hidden" name="act" value="setup">
-      <label>Kode setup<input name="kode" required autocomplete="off"></label>
+      <label>Username baru<input name="username" minlength="3" maxlength="30" required autofocus autocomplete="username"></label>
       <label>Kata sandi baru<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
-      <button>Buat kata sandi</button>
+      <button>Buat akun</button>
     <?php else: ?>
       <input type="hidden" name="act" value="login">
-      <label>Kata sandi<input name="password" type="password" required autofocus autocomplete="current-password"></label>
+      <label>Username<input name="username" required autofocus autocomplete="username"></label>
+      <label>Kata sandi<input name="password" type="password" required autocomplete="current-password"></label>
       <button>Masuk</button>
     <?php endif ?>
   </form>
@@ -111,9 +112,12 @@
         <button class="ghost">Kirim email tes</button>
       </form>
       <form method="post" class="box">
-        <?= $token ?><input type="hidden" name="act" value="password">
-        <label>Ganti kata sandi admin<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
-        <button>Ganti</button>
+        <?= $token ?><input type="hidden" name="act" value="account">
+        <h2>Akun admin</h2>
+        <label>Username<input name="username" value="<?= e($data['username']) ?>" minlength="3" maxlength="30" required autocomplete="username"></label>
+        <label>Kata sandi lama<input name="old_password" type="password" required autocomplete="current-password"></label>
+        <label>Kata sandi baru (kosongkan jika tidak diganti)<input name="password" type="password" minlength="8" autocomplete="new-password"></label>
+        <button>Simpan akun</button>
       </form>
     <?php endif ?>
   </main>
