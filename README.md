@@ -72,7 +72,7 @@ node tools/render-video.mjs BJ004
 
 ## Karakter 3D
 
-Low-poly abu-abu polos tanpa wajah, dibuat dari kode. Rangkanya 27 joint: 7 di tubuh (pinggul sampai kepala), 5 di tiap lengan, dan 5 di tiap kaki.
+Low-poly, polos tanpa wajah, kulit sawo terang dan rambut hitam, dibuat dari kode. Rangkanya 27 joint: 7 di tubuh (pinggul sampai kepala), 5 di tiap lengan, dan 5 di tiap kaki.
 
 Bentuk baju di 3D adalah perkiraan memakai motif dari foto, bukan replika jahitan. Foto produk tetap acuan utama.
 

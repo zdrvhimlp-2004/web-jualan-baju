@@ -109,7 +109,7 @@ export function buildCharacter(look, tex) {
   const rest = restPose(data), { m } = data;
 
   const mats = {
-    skin: solid(0xd8d8de), head: solid(0xd8d8de), hair: solid(0xc9c9d3), shoe: solid(0xe6e6ea, .6),
+    skin: solid(0xd9a47e, .7), head: solid(0xd9a47e, .7), hair: solid(0x17151a, .55), shoe: solid(0xe6e6ea, .6),
     bottom: solid(0x8f97b0), top: fabric(tex, look.scale), lace: solid(0xf6ecdd, .9),
     white: solid(0xf7f7f2, .4), wood: solid(0x9a6b3f, .5),
   };
