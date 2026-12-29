@@ -1,0 +1,31 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font: 15px/1.6 system-ui, sans-serif; background: #faf7f3; color: #2f2a2c; }
+h1, h2 { font-family: Georgia, serif; }
+a { color: #8e4a5f; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; background: #fff; border-bottom: 1px solid #eae2dc; }
+header nav { display: flex; gap: 6px; margin-right: auto; }
+header nav a { padding: 6px 14px; border-radius: 99px; text-decoration: none; }
+header nav a.on { background: #8e4a5f; color: #fff; }
+main { max-width: 900px; margin: 0 auto; padding: 16px; }
+.box { background: #fff; border: 1px solid #eae2dc; border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+.login { max-width: 360px; margin: 12vh auto; width: calc(100% - 32px); }
+label { display: block; margin: 12px 0; font-weight: 600; font-size: 13px; }
+input, select { font: inherit; font-size: 16px; padding: 9px 12px; border: 1px solid #ddd2cb; border-radius: 10px; background: #fff; }
+label input { display: block; width: 100%; margin-top: 4px; }
+button, .btn { font: inherit; font-weight: 600; padding: 9px 18px; border-radius: 99px; border: 1px solid #8e4a5f; background: #8e4a5f; color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
+button.ghost { background: none; color: #8e4a5f; }
+button.danger { background: #b3263c; border-color: #b3263c; }
+.flash { background: #eaf3e8; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.flash.warn { background: #fbeed9; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.stats span { display: block; color: #7d7276; }
+.stats b { font: 600 26px Georgia, serif; }
+.head { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; align-items: center; }
+.head em { margin-left: auto; font-style: normal; background: #f4e8e6; border-radius: 99px; padding: 2px 12px; }
+.order ul { padding-left: 18px; margin: 8px 0; }
+.tools { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-top: 10px; }
+summary { cursor: pointer; color: #b3263c; padding: 9px 0; }
+p { margin-bottom: 6px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 640px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eae2dc; vertical-align: top; }

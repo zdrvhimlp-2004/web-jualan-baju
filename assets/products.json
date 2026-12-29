@@ -1,0 +1,29 @@
+[
+  {
+    "id": "BJ001",
+    "name": "Kemeja Kendaraan Ceria",
+    "category": "laki",
+    "price": 79000,
+    "desc": "Kemeja lengan pendek bermotif mobil dan truk, berkerah dengan saku dada.",
+    "sizes": ["1-2 th", "2-3 th", "3-4 th", "4-5 th", "5-6 th"],
+    "look": { "model": "boy", "top": "shirt", "texture": "assets/img/BJ001-kain.webp", "scale": 5.2 }
+  },
+  {
+    "id": "BJ002",
+    "name": "Dress Daisy Dusty Pink",
+    "category": "perempuan",
+    "price": 99000,
+    "desc": "Dress lengan balon bermotif daisy dengan pita, renda dan rok berumpak.",
+    "sizes": ["1-2 th", "2-3 th", "3-4 th", "4-5 th", "5-6 th"],
+    "look": { "model": "girl", "top": "puff", "texture": "assets/img/BJ002-kain.webp" }
+  },
+  {
+    "id": "BJ003",
+    "name": "Dress Bunga Krem",
+    "category": "perempuan",
+    "price": 89000,
+    "desc": "Dress lengan kepak bermotif bunga kecil dengan kancing kayu.",
+    "sizes": ["1-2 th", "2-3 th", "3-4 th", "4-5 th", "5-6 th"],
+    "look": { "model": "girl", "top": "flutter", "texture": "assets/img/BJ003-kain.webp" }
+  }
+]
