@@ -1,6 +1,7 @@
 // Studio 3D: karakter low-poly tanpa wajah, rangka 27 joint, baju bermotif, animasi.
 import * as THREE from './three.min.js';
 import * as MODEL from './model.js';
+import { buildGarment } from './garment.js';
 
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
 const S = .00114; // piksel foto referensi → meter
@@ -52,7 +53,7 @@ function addWeights(geo, part, rest) {
     let w = cache.get(key);
     if (!w) {
       if (part === 'head') w = [[INDEX.head, 1]];
-      else if (part === 'skirt') { // sebagian ikut paha supaya kaki tidak menembus rok
+      else if (part === 'skirt' || (part === 'dress' && p.y < waist)) { // sebagian ikut paha supaya kaki tidak menembus rok
         const t = THREE.MathUtils.clamp((waist - p.y) / .26, 0, 1), leg = Math.pow(t, 1.2) * .72;
         const left = THREE.MathUtils.smoothstep(p.x, -.06, .06), up = Math.max(0, .25 - t);
         w = [[INDEX.pelvis, 1 - leg - up], [INDEX.hipL, leg * left], [INDEX.hipR, leg * (1 - left)], [INDEX.spine1, up]];
@@ -62,7 +63,8 @@ function addWeights(geo, part, rest) {
           const side = o.endsWith('L') ? 1 : o.endsWith('R') ? -1 : 0;
           if (side * p.x < -.004) continue;
           const arm = /^(shoulder|elbow|wrist|thumb)/.test(o), leg = /^(hip|knee|ankle)/.test(o);
-          if (arm && p.y < rest.shoulderL.y - .08) continue;
+          // badan baju tidak ikut tulang lengan, supaya bahunya tidak tertarik ke atas
+          if (arm && (part === 'dress' || part === 'shirt' || p.y < rest.shoulderL.y - .08)) continue;
           if (leg && p.y > rest.pelvis.y + .045) continue;
           if (part === 'shoe' && !/^(knee|ankle)/.test(o)) continue;
           list.push([INDEX[o], 1 / (distance(p, rest[o], rest[e]) ** 7 + 1e-14)]);
@@ -103,7 +105,7 @@ function fabric(tex, scale = 4.6, color = 0xffffff) {
 
 /* ---------- Karakter ---------- */
 // look: {model:'boy'|'girl', top:'shirt'|'puff'|'flutter', texture, scale, mannequin}
-export function buildCharacter(look, tex) {
+export function buildCharacter(look, tex, photo, swatch) {
   const dummy = !!look.mannequin;
   const data = dummy ? MODEL.mannequin() : look.model === 'girl' ? MODEL.girl(look.top) : MODEL.boy();
   const rest = restPose(data), { m } = data;
@@ -114,6 +116,12 @@ export function buildCharacter(look, tex) {
     white: solid(0xf7f7f2, .4), wood: solid(0x9a6b3f, .5),
   };
   mats.skirt = mats.top;
+  const cloth = map => new THREE.MeshStandardMaterial({ map, roughness: .93, side: THREE.DoubleSide });
+  const cut = !dummy && look.cut && photo;
+  if (cut) Object.assign(mats, {
+    foto: cloth(photo), kain: cloth(swatch), pita: solid(0xf5ead8, .8),
+    kancing: solid(look.cut.buttonColor ?? '#f4f3ee', .35), lubang: solid(0x5a4a3a, .6),
+  });
 
   // Kumpulkan geometri (dalam meter) per bahan dan cara bobotnya.
   const groups = new Map();
@@ -126,6 +134,7 @@ export function buildCharacter(look, tex) {
   const topMeshes = [];
   for (const mesh of data.meshes) {
     const part = mesh.userData.part ?? 'skin';
+    if (cut && (part === 'top' || part === 'skirt')) continue; // diganti baju dari foto
     mesh.updateMatrix();
     const g = mesh.geometry.applyMatrix4(mesh.matrix).scale(S, S, S);
     const isHair = mesh.material === MODEL.hairMat;
@@ -133,7 +142,8 @@ export function buildCharacter(look, tex) {
     if (part === 'top') topMeshes.push(new THREE.Mesh(g, mats.top));
   }
 
-  if (!dummy) details(look, m, topMeshes, put);
+  if (cut) buildGarment(look, m, S, (geo, mat, sleeve) => put(geo, mat, sleeve ? 'top' : look.model === 'girl' ? 'dress' : 'shirt'));
+  else if (!dummy) details(look, m, topMeshes, put);
 
   const root = new THREE.Group();
   const bones = PARENTS.map(([name]) => Object.assign(new THREE.Bone(), { name }));
@@ -146,11 +156,15 @@ export function buildCharacter(look, tex) {
 
   for (const { mat, part, list } of groups.values()) {
     const geo = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal']) {
-      const all = new Float32Array(list.reduce((n, g) => n + g.attributes[name].array.length, 0));
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+      if (name === 'uv' && !mats[mat].map) continue;
+      const all = new Float32Array(list.reduce((n, g) => n + g.attributes.position.count * size, 0));
       let at = 0;
-      for (const g of list) { all.set(g.attributes[name].array, at); at += g.attributes[name].array.length; }
-      geo.setAttribute(name, new THREE.BufferAttribute(all, 3));
+      for (const g of list) {
+        if (g.attributes[name]) all.set(g.attributes[name].array, at);
+        at += g.attributes.position.count * size;
+      }
+      geo.setAttribute(name, new THREE.BufferAttribute(all, size));
     }
     list.forEach(g => g.dispose());
     addWeights(geo, part, rest);
@@ -286,9 +300,9 @@ function pose(rig, action, time) {
 
 /* ---------- Penampil ---------- */
 const textures = new Map();
-const loadTexture = url => {
+const loadTexture = (url, isPhoto = false) => {
   if (!textures.has(url)) textures.set(url, new THREE.TextureLoader().loadAsync(url).then(t => {
-    t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    t.wrapS = t.wrapT = isPhoto ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
   }));
   return textures.get(url);
@@ -400,7 +414,8 @@ export function createViewer(canvas, { interactive = true } = {}) {
   return {
     async load(look) {
       const mine = ++token;
-      const tex = look.texture ? await loadTexture(look.texture) : null;
+      const [tex, photo, swatch] = await Promise.all([look.texture, look.cut && look.photo, look.cut && look.texture]
+        .map((url, i) => url ? loadTexture(url, i === 1) : null));
       if (mine !== token) return;
       if (rig) {
         scene.remove(rig.root);
@@ -408,7 +423,7 @@ export function createViewer(canvas, { interactive = true } = {}) {
         Object.values(rig.mats).forEach(x => x.dispose());
         rig.skeleton.dispose();
       }
-      rig = buildCharacter(look, tex);
+      rig = buildCharacter(look, tex, photo, swatch);
       scene.add(rig.root); syncHelper();
     },
     play(a) { action = a; clock = 0; },

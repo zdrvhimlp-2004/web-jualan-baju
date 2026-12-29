@@ -46,7 +46,8 @@ index.html          halaman toko
 assets/
   style.css  app.js   tampilan dan logika toko
   model.js            bentuk karakter low-poly
-  studio.js           rangka, motif baju, animasi
+  studio.js           rangka dan animasi
+  garment.js          bentuk baju dari foto produk
   products.json       daftar produk dan harga
   img/  video/        foto dan video preview
   three.min.js        pustaka 3D (lisensi MIT)
@@ -61,7 +62,8 @@ tools/render-video.mjs             pembuat video preview
 
 1. Edit `assets/products.json`. Harga di sini yang dipakai server. **Harga yang ada sekarang hanya contoh.**
 2. Taruh 4 foto di `assets/img/` dengan nama `KODE-1.webp` sampai `KODE-4.webp` (jumlah lain bisa lewat `"photos": [...]`).
-3. Untuk motif 3D, taruh potongan kain persegi `KODE-kain.webp` dan arahkan `look.texture` ke sana.
+3. Untuk baju 3D: taruh foto depan baju (latar putih) sebagai `KODE-baju.webp` untuk `look.photo`, dan potongan kain persegi `KODE-kain.webp` untuk `look.texture` (dipakai di belakang dan lengan).
+   `look.cut` berisi ukuran dalam piksel foto: `rows` (tepi kiri-kanan badan baju), lengan, kancing, kerah, saku, renda, pita. Salin dari produk yang modelnya mirip lalu sesuaikan. Tanpa `look.cut`, baju hanya diberi motif kain.
    - `model`: `boy` atau `girl`
    - `top`: `shirt`, `puff`, atau `flutter`
 4. Buat videonya (butuh Node, Playwright, ffmpeg). Jalankan `php -S 127.0.0.1:8765`, lalu di terminal lain:

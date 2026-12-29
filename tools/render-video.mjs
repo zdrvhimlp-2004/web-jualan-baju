@@ -25,7 +25,7 @@ await page.evaluate(async () => {
 const actions = await page.evaluate(() => window.studio.ACTIONS);
 
 for (const p of products) {
-  await page.evaluate(look => window.viewer.load({ ...look, texture: look.texture && '/' + look.texture }), p.look);
+  await page.evaluate(look => window.viewer.load({ ...look, texture: look.texture && '/' + look.texture, photo: look.photo && '/' + look.photo }), p.look);
   for (const [name, { period }] of Object.entries(actions)) {
     const loops = period < 1 ? 2 : 1;
     const frames = Math.round(period * loops * FPS);
