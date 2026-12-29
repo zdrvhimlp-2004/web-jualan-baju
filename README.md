@@ -34,7 +34,7 @@ Bila email gagal, pesanan tetap tersimpan dan penyebabnya tampil di kartu pesana
 ## Fitur
 
 - Carousel di halaman utama; foto tiap kartu berganti setiap 15 detik.
-- Preview **3D** (putar dengan jari, cubit untuk zoom): Diam, Jalan, Lari, Lompat, Dadah, Putar, mode Manekin, dan tampilan Rangka.
+- Preview **3D** (putar dengan jari, cubit untuk zoom): Diam, Jalan, Lari, Lompat, Dadah, Putar, Pose T, mode Manekin, dan tampilan Rangka.
 - Preview **Video** (MP4 kecil) untuk HP yang berat menjalankan 3D.
 - Cari ukuran berdasarkan usia, favorit, filter, pencarian.
 - Admin: pesanan dan statusnya, rekap pelanggan, unduh CSV, pengaturan Gmail dan WhatsApp.
@@ -45,7 +45,8 @@ Bila email gagal, pesanan tetap tersimpan dan penyebabnya tampil di kartu pesana
 index.html          halaman toko
 assets/
   style.css  app.js   tampilan dan logika toko
-  studio.js           karakter 3D dan animasi
+  model.js            bentuk karakter low-poly
+  studio.js           rangka, motif baju, animasi
   products.json       daftar produk dan harga
   img/  video/        foto dan video preview
   three.min.js        pustaka 3D (lisensi MIT)
@@ -71,7 +72,7 @@ node tools/render-video.mjs BJ004
 
 ## Karakter 3D
 
-Polos tanpa wajah, dibuat dari kode. Rangkanya 27 joint: 7 di tubuh (pinggul sampai kepala), 5 di tiap lengan, dan 5 di tiap kaki.
+Low-poly abu-abu polos tanpa wajah, dibuat dari kode. Rangkanya 27 joint: 7 di tubuh (pinggul sampai kepala), 5 di tiap lengan, dan 5 di tiap kaki.
 
 Bentuk baju di 3D adalah perkiraan memakai motif dari foto, bukan replika jahitan. Foto produk tetap acuan utama.
 

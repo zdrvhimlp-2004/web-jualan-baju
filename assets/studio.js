@@ -1,147 +1,86 @@
-// Studio 3D: karakter anak tanpa wajah, rangka 27 joint, mesh mulus + animasi.
+// Studio 3D: karakter low-poly tanpa wajah, rangka 27 joint, baju bermotif, animasi.
 import * as THREE from './three.min.js';
+import * as MODEL from './model.js';
 
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+const S = .00114; // piksel foto referensi → meter
 
-/* ---------- Rangka (27 joint), pose T, satuan meter, menghadap +Z ---------- */
-const JOINTS = [
-  ['pelvis', null, V(0, .545)],
-  ['spine1', 'pelvis', V(0, .590)],
-  ['spine2', 'spine1', V(0, .645)],
-  ['spine3', 'spine2', V(0, .710)],
-  ['chest', 'spine3', V(0, .790)],
-  ['neck', 'chest', V(0, .850)],
-  ['head', 'neck', V(0, .915)],
-];
-for (const [s, k] of [['L', 1], ['R', -1]]) {
-  JOINTS.push(
-    [`shoulder${s}`, 'chest', V(.095 * k, .795)],
-    [`elbow${s}`, `shoulder${s}`, V(.218 * k, .793)],
-    [`wrist${s}`, `elbow${s}`, V(.345 * k, .793)],
-    [`hand${s}`, `wrist${s}`, V(.392 * k, .793)],
-    [`thumb${s}`, `wrist${s}`, V(.372 * k, .776, .026)],
-    [`hip${s}`, 'pelvis', V(.062 * k, .525)],
-    [`knee${s}`, `hip${s}`, V(.070 * k, .318)],
-    [`ankle${s}`, `knee${s}`, V(.078 * k, .095, -.004)],
-    [`heel${s}`, `ankle${s}`, V(.078 * k, .032, -.028)],
-    [`toe${s}`, `heel${s}`, V(.081 * k, .026, .085)],
-  );
-}
-export const JOINT_COUNT = JOINTS.length;
-const INDEX = Object.fromEntries(JOINTS.map((j, i) => [j[0], i]));
-const REST = Object.fromEntries(JOINTS.map(j => [j[0], j[2]]));
+/* ---------- Rangka (27 joint) ---------- */
+const PARENTS = [['pelvis', null], ['spine1', 'pelvis'], ['spine2', 'spine1'], ['spine3', 'spine2'], ['chest', 'spine3'], ['neck', 'chest'], ['head', 'neck']];
+for (const s of ['L', 'R']) PARENTS.push(
+  [`shoulder${s}`, 'chest'], [`elbow${s}`, `shoulder${s}`], [`wrist${s}`, `elbow${s}`], [`hand${s}`, `wrist${s}`], [`thumb${s}`, `wrist${s}`],
+  [`hip${s}`, 'pelvis'], [`knee${s}`, `hip${s}`], [`ankle${s}`, `knee${s}`], [`heel${s}`, `ankle${s}`], [`toe${s}`, `heel${s}`]);
+export const JOINT_COUNT = PARENTS.length;
+const INDEX = Object.fromEntries(PARENTS.map((j, i) => [j[0], i]));
 
-/* ---------- Bentuk: SDF (kerucut membulat) → surface nets ---------- */
-function cone(a, b, ra, rb, zs = 1) { // zs > 1 = lebih pipih depan-belakang
-  return { a, b: V(b.x, b.y, b.z), ra, rb, zs };
-}
-function dist(p, c) {
-  const { a, b, ra, rb, zs } = c;
-  const bx = b.x - a.x, by = b.y - a.y, bz = (b.z - a.z) * zs;
-  const px = p.x - a.x, py = p.y - a.y, pz = (p.z - a.z) * zs;
-  const len = bx * bx + by * by + bz * bz;
-  const t = len ? Math.max(0, Math.min(1, (px * bx + py * by + pz * bz) / len)) : 0;
-  return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (ra + (rb - ra) * t);
-}
-const smin = (a, b, k) => {
-  const h = Math.max(0, Math.min(1, .5 + .5 * (b - a) / k));
-  return b * (1 - h) + a * h - k * h * (1 - h);
-};
-function field(shapes, k, cut) {
-  return p => {
-    let d = 1e3;
-    for (const s of shapes) d = smin(d, dist(p, s), k);
-    return cut ? Math.max(d, cut(p)) : d;
-  };
-}
-
-function surfaceNets(f, shapes, step) {
-  const box = new THREE.Box3();
-  for (const s of shapes) {
-    const r = Math.max(s.ra, s.rb) + step * 3;
-    for (const c of [s.a, s.b]) box.expandByPoint(V(c.x + r, c.y + r, c.z + r)).expandByPoint(V(c.x - r, c.y - r, c.z - r));
+// Posisi joint diambil dari ukuran tiap karakter.
+function restPose({ m, joints: J }) {
+  const at = (ox, py, z = 0) => V(ox * S, (m.floor - py) * S, z * S);
+  const rest = {};
+  PARENTS.slice(0, 7).forEach(([name], i) => { rest[name] = at(0, J.spine[i], J.spineZ[i]); });
+  for (const [s, k] of [['L', 1], ['R', -1]]) {
+    const [sh, el, wr, tip, th] = J.arm.map(([ox, py]) => at(ox * k, py));
+    th.z = 22 * S;
+    Object.assign(rest, { [`shoulder${s}`]: sh, [`elbow${s}`]: el, [`wrist${s}`]: wr, [`hand${s}`]: tip, [`thumb${s}`]: th });
+    const [hip, knee, ankle, foot] = J.leg;
+    Object.assign(rest, {
+      [`hip${s}`]: at(hip[0] * k, hip[1], -2), [`knee${s}`]: at(knee[0] * k, knee[1], -10), [`ankle${s}`]: at(ankle[0] * k, ankle[1], -24),
+      [`heel${s}`]: at(foot[0] * k, foot[1] - 22, -27), [`toe${s}`]: at((foot[0] + 1) * k, foot[1], 63),
+    });
   }
-  const size = box.getSize(V(0, 0));
-  const nx = Math.ceil(size.x / step) + 1, ny = Math.ceil(size.y / step) + 1, nz = Math.ceil(size.z / step) + 1;
-  const val = new Float32Array(nx * ny * nz), p = V(0, 0);
-  const at = (x, y, z) => x + nx * (y + ny * z);
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++)
-    val[at(x, y, z)] = f(p.set(box.min.x + x * step, box.min.y + y * step, box.min.z + z * step));
-  const cell = new Int32Array(nx * ny * nz).fill(-1), pos = [], idx = [];
-  for (let z = 0; z < nz - 1; z++) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
-    let sx = 0, sy = 0, sz = 0, n = 0;
-    for (let e = 0; e < 8; e++) for (const bit of [1, 2, 4]) {
-      if (e & bit) continue;
-      const g = e | bit;
-      const va = val[at(x + (e & 1), y + (e >> 1 & 1), z + (e >> 2 & 1))];
-      const vb = val[at(x + (g & 1), y + (g >> 1 & 1), z + (g >> 2 & 1))];
-      if ((va < 0) === (vb < 0)) continue;
-      const t = va / (va - vb);
-      sx += (e & 1) + ((g & 1) - (e & 1)) * t;
-      sy += (e >> 1 & 1) + ((g >> 1 & 1) - (e >> 1 & 1)) * t;
-      sz += (e >> 2 & 1) + ((g >> 2 & 1) - (e >> 2 & 1)) * t;
-      n++;
-    }
-    if (!n) continue;
-    cell[at(x, y, z)] = pos.length / 3;
-    pos.push(box.min.x + (x + sx / n) * step, box.min.y + (y + sy / n) * step, box.min.z + (z + sz / n) * step);
-  }
-  const quad = (a, b, c, d, flip) => {
-    if (a < 0 || b < 0 || c < 0 || d < 0) return;
-    flip ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d);
-  };
-  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
-    const inside = val[at(x, y, z)] < 0;
-    if (inside !== val[at(x + 1, y, z)] < 0)
-      quad(cell[at(x, y - 1, z - 1)], cell[at(x, y, z - 1)], cell[at(x, y, z)], cell[at(x, y - 1, z)], !inside);
-    if (inside !== val[at(x, y + 1, z)] < 0)
-      quad(cell[at(x - 1, y, z - 1)], cell[at(x - 1, y, z)], cell[at(x, y, z)], cell[at(x, y, z - 1)], !inside);
-    if (inside !== val[at(x, y, z + 1)] < 0)
-      quad(cell[at(x - 1, y - 1, z)], cell[at(x, y - 1, z)], cell[at(x, y, z)], cell[at(x - 1, y, z)], !inside);
-  }
-  const normals = [], e = step * .5;
-  for (let i = 0; i < pos.length; i += 3) {
-    const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]];
-    const g = (dx, dy, dz) => f(p.set(x + dx, y + dy, z + dz));
-    const n = V(g(e, 0, 0) - g(-e, 0, 0), g(0, e, 0) - g(0, -e, 0), g(0, 0, e) - g(0, 0, -e)).normalize();
-    normals.push(n.x, n.y, n.z);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setIndex(idx);
-  return geo;
+  return rest;
 }
 
 /* ---------- Bobot kulit: tiap vertex ikut maksimal 4 tulang terdekat ---------- */
-// bones: [nama joint pemilik, ujung segmen]
 const BONES = [['pelvis', 'spine1'], ['spine1', 'spine2'], ['spine2', 'spine3'], ['spine3', 'chest'], ['chest', 'neck'], ['neck', 'head']];
 for (const s of ['L', 'R']) BONES.push(
   [`shoulder${s}`, `elbow${s}`], [`elbow${s}`, `wrist${s}`], [`wrist${s}`, `hand${s}`], [`thumb${s}`, `hand${s}`],
   [`hip${s}`, `knee${s}`], [`knee${s}`, `ankle${s}`], [`ankle${s}`, `toe${s}`]);
-const SEGS = BONES.map(([o, e]) => ({ o, c: cone(REST[o], REST[e], 0, 0) }));
 
-function autoSkin(geo, allow) {
-  const pos = geo.attributes.position, p = V(0, 0), si = [], sw = [];
+function distance(p, a, b) {
+  const ab = b.clone().sub(a);
+  const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq()));
+  return p.distanceTo(ab.multiplyScalar(t).add(a));
+}
+
+function addWeights(geo, part, rest) {
+  const pos = geo.attributes.position, p = V(0, 0), si = [], sw = [], cache = new Map();
+  const waist = rest.spine1.y + .015;
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i);
-    const list = [];
-    for (const s of SEGS) {
-      const side = s.o.endsWith('L') ? 1 : s.o.endsWith('R') ? -1 : 0;
-      if (side * p.x < -.004 || (allow && !allow(s.o, p))) continue;
-      list.push([INDEX[s.o], 1 / (dist(p, s.c) ** 6 + 1e-12)]);
+    const key = `${p.x.toFixed(4)},${p.y.toFixed(4)},${p.z.toFixed(4)}`;
+    let w = cache.get(key);
+    if (!w) {
+      if (part === 'head') w = [[INDEX.head, 1]];
+      else if (part === 'skirt') { // sebagian ikut paha supaya kaki tidak menembus rok
+        const t = THREE.MathUtils.clamp((waist - p.y) / .26, 0, 1), leg = Math.pow(t, 1.2) * .72;
+        const left = THREE.MathUtils.smoothstep(p.x, -.06, .06), up = Math.max(0, .25 - t);
+        w = [[INDEX.pelvis, 1 - leg - up], [INDEX.hipL, leg * left], [INDEX.hipR, leg * (1 - left)], [INDEX.spine1, up]];
+      } else {
+        const list = [];
+        for (const [o, e] of BONES) {
+          const side = o.endsWith('L') ? 1 : o.endsWith('R') ? -1 : 0;
+          if (side * p.x < -.004) continue;
+          const arm = /^(shoulder|elbow|wrist|thumb)/.test(o), leg = /^(hip|knee|ankle)/.test(o);
+          if (arm && p.y < rest.shoulderL.y - .08) continue;
+          if (leg && p.y > rest.pelvis.y + .045) continue;
+          if (part === 'shoe' && !/^(knee|ankle)/.test(o)) continue;
+          list.push([INDEX[o], 1 / (distance(p, rest[o], rest[e]) ** 7 + 1e-14)]);
+        }
+        list.sort((a, b) => b[1] - a[1]).length = Math.min(4, list.length);
+        const sum = list.reduce((t, l) => t + l[1], 0);
+        w = list.map(([b, v]) => [b, v / sum]);
+      }
+      cache.set(key, w);
     }
-    list.sort((a, b) => b[1] - a[1]).length = Math.min(4, list.length);
-    const sum = list.reduce((t, l) => t + l[1], 0);
-    for (let k = 0; k < 4; k++) { si.push(list[k]?.[0] ?? 0); sw.push(list[k] ? list[k][1] / sum : 0); }
+    for (let k = 0; k < 4; k++) { si.push(w[k]?.[0] ?? 0); sw.push(w[k]?.[1] ?? 0); }
   }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-  return geo;
 }
 
-/* ---------- Material ---------- */
-const solid = (color, rough = .75) => new THREE.MeshStandardMaterial({ color, roughness: rough });
+/* ---------- Bahan ---------- */
+const solid = (color, rough = .82) => new THREE.MeshStandardMaterial({ color, roughness: rough, side: THREE.DoubleSide });
 
 // Motif kain ditempel triplanar pada posisi pose dasar, jadi ikut bergerak bersama badan.
 function fabric(tex, scale = 4.6, color = 0xffffff) {
@@ -162,209 +101,115 @@ function fabric(tex, scale = 4.6, color = 0xffffff) {
   return m;
 }
 
-/* ---------- Bagian tubuh ---------- */
-function bodyShapes(girl) {
-  const J = REST;
-  const torso = [
-    cone(V(0, .545), V(0, .66), .082, .066, 1.35),
-    cone(V(0, .66), V(0, .775), .066, .082, 1.4),
-    cone(V(-.07, .79), V(.07, .79), .036, .036, 1.1),
-    cone(V(0, .80), V(0, .90, .004), .031, .029),
-  ];
-  const limbs = [];
-  for (const s of ['L', 'R']) {
-    const k = s === 'L' ? 1 : -1;
-    limbs.push(
-      cone(J[`shoulder${s}`], J[`elbow${s}`], .034, .025),
-      cone(J[`elbow${s}`], J[`wrist${s}`], .025, .018),
-      cone(J[`wrist${s}`], V(.385 * k, .793), .017, .021, 2),
-      cone(V(.385 * k, .793, .006), V(.418 * k, .792, .006), .014, .009, 1.5),
-      cone(V(.360 * k, .785, .012), J[`thumb${s}`], .010, .008),
-      cone(J[`hip${s}`], J[`knee${s}`], .052, .033),
-      cone(J[`knee${s}`], V(.072 * k, .25, -.006), .031, .032),
-      cone(V(.072 * k, .25, -.006), J[`ankle${s}`], .032, .021),
-    );
-  }
-  return [...torso, ...limbs];
-}
-const headShapes = () => [
-  cone(V(0, .975, -.004), V(0, .955, .004), .100, .095, 1.02),
-  cone(V(0, .945, .012), V(0, .925, .024), .074, .048),
-  cone(V(-.096, .952, -.006), V(-.098, .968, -.008), .016, .020, 1.6),
-  cone(V(.096, .952, -.006), V(.098, .968, -.008), .016, .020, 1.6),
-];
-
-function hairShapes(girl) {
-  const list = [cone(V(0, .992, -.022), V(0, 1.002, .004), .108, .100)];
-  if (girl) {
-    for (const k of [-1, 1]) list.push(
-      cone(V(.095 * k, 1.015, -.03), V(.148 * k, .965, -.035), .030, .040),
-      cone(V(.148 * k, .965, -.035), V(.152 * k, .885, -.03), .040, .026),
-      cone(V(.152 * k, .885, -.03), V(.135 * k, .835, -.025), .026, .006),
-      cone(V(.006 * k, 1.085, .03), V(.07 * k, 1.025, .082), .030, .012),
-      cone(V(.07 * k, 1.04, .035), V(.098 * k, .96, .03), .030, .010),
-    );
-  } else {
-    const tuft = (x, y, z, x2, y2, z2) => list.push(cone(V(x, y, z), V(x2, y2, z2), .032, .002));
-    tuft(0, 1.07, .02, .065, 1.135, .045); tuft(-.02, 1.07, -.02, -.035, 1.14, -.015);
-    tuft(.02, 1.06, -.05, .06, 1.115, -.085); tuft(-.03, 1.05, -.06, -.085, 1.09, -.09);
-    tuft(.0, 1.07, .06, -.055, 1.035, .11); tuft(.02, 1.075, .06, .03, 1.02, .112);
-    tuft(.05, 1.055, .05, .09, 1.01, .085); tuft(-.06, 1.05, .04, -.105, 1.01, .06);
-    tuft(0, 1.02, -.09, .01, .935, -.11); tuft(.06, 1.01, -.07, .08, .93, -.08); tuft(-.06, 1.01, -.07, -.08, .93, -.08);
-  }
-  return list;
-}
-// Bagian wajah dibiarkan polos: rambut dipotong di depan kepala.
-const faceCut = p => Math.min(p.z - .045, 1.035 - p.y - p.x * p.x * 2.2);
-
-function shoeShapes() {
-  const list = [];
-  for (const k of [-1, 1]) list.push(
-    cone(V(.079 * k, .036, -.022), V(.082 * k, .030, .068), .034, .032),
-    cone(V(.078 * k, .085, -.006), V(.079 * k, .045, .008), .027, .033),
-  );
-  return list;
-}
-
-/* Rok: permukaan putar berkerut, bobot sebagian ke paha agar kaki tak menembus. */
-function skirt(top, bottom, rTop, rBot, ruffle) {
-  const RAD = 96, RINGS = 16, pos = [], si = [], sw = [], idx = [];
-  for (let j = 0; j <= RINGS; j++) {
-    const t = j / RINGS, y = top + (bottom - top) * t;
-    for (let i = 0; i <= RAD; i++) {
-      const a = i / RAD * Math.PI * 2;
-      const band = ruffle && t > .76;
-      const wave = Math.sin(a * (band ? 26 : 17)) * (.002 + t * (band ? .008 : .006));
-      const r = rTop + (rBot - rTop) * Math.pow(t, .8) + wave + (band ? (t - .76) * .045 : 0);
-      const x = Math.sin(a) * r, z = Math.cos(a) * r * .88;
-      pos.push(x, y, z);
-      const leg = Math.pow(t, 1.2) * .72, left = THREE.MathUtils.smoothstep(x, -.06, .06);
-      si.push(INDEX.pelvis, INDEX.hipL, INDEX.hipR, INDEX.spine1);
-      const up = Math.max(0, .25 - t);
-      sw.push(1 - leg - up, leg * left, leg * (1 - left), up);
-    }
-  }
-  for (let j = 0; j < RINGS; j++) for (let i = 0; i < RAD; i++) {
-    const a = j * (RAD + 1) + i, b = a + RAD + 1;
-    idx.push(a, b, a + 1, b, b + 1, a + 1);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-  g.setIndex(idx); g.computeVertexNormals();
-  return g;
-}
-
 /* ---------- Karakter ---------- */
-// look: {model:'boy'|'girl', top:'shirt'|'puff'|'flutter', texture, bottomColor, mannequin}
+// look: {model:'boy'|'girl', top:'shirt'|'puff'|'flutter', texture, scale, mannequin}
 export function buildCharacter(look, tex) {
-  const girl = look.model === 'girl', dummy = !!look.mannequin;
+  const dummy = !!look.mannequin;
+  const data = dummy ? MODEL.mannequin() : look.model === 'girl' ? MODEL.girl(look.top) : MODEL.boy();
+  const rest = restPose(data), { m } = data;
+
+  const mats = {
+    skin: solid(0xd8d8de), head: solid(0xd8d8de), hair: solid(0xc9c9d3), shoe: solid(0xe6e6ea, .6),
+    bottom: solid(0x8f97b0), top: fabric(tex, look.scale), lace: solid(0xf6ecdd, .9),
+    white: solid(0xf7f7f2, .4), wood: solid(0x9a6b3f, .5),
+  };
+  mats.skirt = mats.top;
+
+  // Kumpulkan geometri (dalam meter) per bahan dan cara bobotnya.
+  const groups = new Map();
+  const put = (geo, mat, part) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const key = `${mat}|${part}`;
+    if (!groups.has(key)) groups.set(key, { mat, part, list: [] });
+    groups.get(key).list.push(g);
+  };
+  const topMeshes = [];
+  for (const mesh of data.meshes) {
+    const part = mesh.userData.part ?? 'skin';
+    mesh.updateMatrix();
+    const g = mesh.geometry.applyMatrix4(mesh.matrix).scale(S, S, S);
+    const isHair = mesh.material === MODEL.hairMat;
+    put(g, isHair ? 'hair' : part, part);
+    if (part === 'top') topMeshes.push(new THREE.Mesh(g, mats.top));
+  }
+
+  if (!dummy) details(look, m, topMeshes, put);
+
   const root = new THREE.Group();
-  const bones = JOINTS.map(([name]) => { const b = new THREE.Bone(); b.name = name; return b; });
-  JOINTS.forEach(([name, parent, p], i) => {
-    bones[i].position.copy(p);
-    if (parent) { bones[i].position.sub(REST[parent]); bones[INDEX[parent]].add(bones[i]); }
+  const bones = PARENTS.map(([name]) => Object.assign(new THREE.Bone(), { name }));
+  PARENTS.forEach(([name, parent], i) => {
+    bones[i].position.copy(rest[name]);
+    if (parent) { bones[i].position.sub(rest[parent]); bones[INDEX[parent]].add(bones[i]); }
   });
   root.add(bones[0]); root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
-  const add = (geo, mat) => {
-    const m = new THREE.SkinnedMesh(geo, mat);
-    m.bind(skeleton, new THREE.Matrix4()); m.frustumCulled = false;
-    root.add(m); return m;
+
+  for (const { mat, part, list } of groups.values()) {
+    const geo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal']) {
+      const all = new Float32Array(list.reduce((n, g) => n + g.attributes[name].array.length, 0));
+      let at = 0;
+      for (const g of list) { all.set(g.attributes[name].array, at); at += g.attributes[name].array.length; }
+      geo.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    }
+    list.forEach(g => g.dispose());
+    addWeights(geo, part, rest);
+    const mesh = new THREE.SkinnedMesh(geo, mats[mat]);
+    mesh.bind(skeleton, new THREE.Matrix4());
+    mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+  // bahan yang tidak terpakai tetap dibuang saat ganti karakter
+  return { root, bones, skeleton, rest, mats, girl: look.model === 'girl' && !dummy };
+}
+
+// Kancing, pita, renda, kerah dan kepak lengan sesuai jenis baju.
+function details(look, m, topMeshes, put) {
+  const ray = new THREE.Raycaster();
+  const Y = py => (m.floor - py) * S;
+  const front = (py, x = 0) => {
+    ray.set(V(x, Y(py), 1), V(0, 0, -1));
+    return ray.intersectObjects(topMeshes)[0]?.point.z ?? .06;
   };
-  const rigid = (geo, bone) => autoRigid(geo, INDEX[bone]);
-  const part = (shapes, k, step, cut) => surfaceNets(field(shapes, k, cut), shapes, step);
-
-  const skin = solid(dummy ? 0xc9ccd6 : 0xe9c3a8, .65);
-  add(autoSkin(part(bodyShapes(girl), .022, .0085)), skin);
-  add(rigid(part(headShapes(), .016, .0075), 'head'), skin);
-
-  if (!dummy) add(rigid(part(hairShapes(girl), .014, .0065, faceCut), 'head'), solid(girl ? 0x4a2f25 : 0x3a2a22, .8));
-  if (girl && !dummy) for (const k of [-1, 1]) {
-    const t = new THREE.TorusGeometry(.027, .009, 8, 20);
-    t.rotateY(Math.PI / 2); t.rotateZ(.7 * k); t.translate(.108 * k, 1.003, -.031);
-    add(rigid(t, 'head'), solid(0xd9778f, .5));
-  }
-  add(autoSkin(part(shoeShapes(), .012, .0065)), dummy ? skin : solid(girl ? 0xf3e6dc : 0x2f3b55, .5));
-
-  const cloth = fabric(tex, look.scale);
-  const sleeveEnd = { shirt: .185, puff: .158, flutter: .112 }[look.top] ?? .175;
-  const hem = girl ? .66 : .535;
-  const top = [
-    cone(V(0, hem + .04), V(0, .66), girl ? .074 : .092, .079, 1.35),
-    cone(V(0, .66), V(0, .775), .079, .092, 1.38),
-    cone(V(-.072, .788), V(.072, .788), .047, .047, 1.1),
-  ];
-  for (const k of [-1, 1]) {
-    if (look.top === 'puff') top.push(cone(V(.092 * k, .80), V(.138 * k, .798), .048, .054), cone(V(.138 * k, .798), V(.16 * k, .793), .050, .032));
-    else top.push(cone(V(.085 * k, .795), V((sleeveEnd + .02) * k, .793), .047, look.top === 'shirt' ? .037 : .040));
-  }
-  const cut = p => Math.max(hem - p.y, Math.abs(p.x) - sleeveEnd,
-    Math.min(.036 - Math.hypot(p.x, (p.z - .008) * 1.1), p.y - .815), p.y - .852);
-  add(autoSkin(part(top, .02, .0075, cut)), cloth);
-
-  if (girl) {
-    add(skirt(.675, .355, .087, look.top === 'puff' ? .19 : .172, look.top === 'puff'), cloth);
-  } else {
-    const shorts = [cone(V(0, .50), V(0, .575), .086, .086, 1.3)];
-    for (const k of [-1, 1]) shorts.push(cone(V(.060 * k, .53), V(.072 * k, .365), .062, .046, 1.05));
-    add(autoSkin(part(shorts, .014, .0075, p => Math.max(.375 - p.y, p.y - .575))), solid(look.bottomColor ?? 0x31476b, .9));
-  }
-
-  // Detail: kerah, kancing, pita
-  const front = y => surfaceZ(field(top, .02), y);
-  const button = (y, color, r = .0075) => {
-    const g = new THREE.CylinderGeometry(r, r, .005, 16); g.rotateX(Math.PI / 2);
-    g.translate(0, y, front(y) + .002);
-    add(autoSkin(g, o => o.startsWith('spine') || o === 'chest' || o === 'pelvis'), solid(color, .4));
+  const button = (py, mat, r) => {
+    const g = new THREE.CylinderGeometry(r, r, .006, 14).rotateX(Math.PI / 2);
+    g.translate(0, Y(py), front(py) + .002);
+    put(g, mat, 'top');
   };
+  const tube = (points, radius) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, radius, 6);
   if (look.top === 'shirt') {
-    [.79, .73, .67, .61].forEach(y => button(y, 0xf7f7f2));
+    [400, 448, 496, 544].forEach(py => button(py, 'white', .0075));
     for (const k of [-1, 1]) {
+      const at = (x, py) => [x * k, Y(py), front(py, x * k) + .007];
+      const [a, b, c, d] = [at(.028, 352), at(.004, 386), at(.062, 392), at(.05, 355)];
       const g = new THREE.BufferGeometry();
-      const a = [.030 * k, .850, .028], b = [.004 * k, .818, front(.818) + .006], c = [.066 * k, .812, front(.812) + .002], d = [.056 * k, .846, .040];
       g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
       g.computeVertexNormals();
-      add(rigid(g, 'chest'), fabric(tex, look.scale, 0xf2f2f2));
+      put(g, 'top', 'top');
     }
   } else if (look.top === 'flutter') {
-    [.795, .755, .715, .675].forEach(y => button(y, 0x9a6b3f, .0085));
+    [382, 418, 454, 490].forEach(py => button(py, 'wood', .0085));
     for (const k of [-1, 1]) {
-      const g = new THREE.RingGeometry(.043, .082, 40, 3, -.3, Math.PI + .6);
+      const g = new THREE.RingGeometry(.036, .082, 40, 3, -.3, Math.PI + .6);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const a = Math.atan2(p.getY(i), p.getX(i)), r = Math.hypot(p.getX(i), p.getY(i));
-        p.setZ(i, Math.sin(a * 14) * (r - .043) * .22);
+        p.setZ(i, Math.sin(a * 14) * (r - .036) * .22);
       }
-      g.computeVertexNormals(); g.rotateY(Math.PI / 2); g.translate(.104 * k, .792, 0);
-      add(autoSkin(g, o => o === 'chest' || o.startsWith('shoulder')), cloth);
+      g.computeVertexNormals(); g.rotateY(Math.PI / 2); g.translate(.092 * k, Y(388), 0);
+      put(g, 'top', 'top');
     }
-  } else {
-    const lace = solid(0xf6ecdd, .9);
-    for (const y of [.775, .725]) for (const k of [-1, 0, 1]) {
-      const g = k ? new THREE.TorusGeometry(.011, .0032, 8, 18) : new THREE.SphereGeometry(.006, 10, 8);
-      if (k) { g.scale(1.25, .75, 1); g.rotateZ(.3 * k); }
-      g.translate(.013 * k, y, front(y) + .004);
-      add(rigid(g, y > .75 ? 'chest' : 'spine3'), lace);
-    }
+  } else if (look.top === 'puff') {
     for (const k of [-1, 1]) {
-      const curve = new THREE.CatmullRomCurve3([.82, .78, .74, .69].map(y => V(.036 * k, y, surfaceZ(field(top, .02), y, .036) + .001)));
-      add(autoSkin(new THREE.TubeGeometry(curve, 24, .0045, 6), o => o === 'chest' || o.startsWith('spine')), lace);
+      const line = [360, 390, 425, 460, 500].map(py => V(.04 * k, Y(py), front(py, .04 * k) + .002));
+      put(tube(line, .0045), 'lace', 'top');
+    }
+    for (const py of [392, 446]) for (const k of [-1, 0, 1]) {
+      const g = k ? new THREE.TorusGeometry(.012, .0034, 8, 18).scale(1.25, .75, 1).rotateZ(.3 * k) : new THREE.SphereGeometry(.0065, 10, 8);
+      g.translate(.014 * k, Y(py), front(py) + .004);
+      put(g, 'lace', 'top');
     }
   }
-  return { root, bones, skeleton };
-}
-function surfaceZ(f, y, x = 0) {
-  const p = V(x, y, .2);
-  while (p.z > 0 && f(p) > 0) p.z -= .002;
-  return p.z;
-}
-function autoRigid(geo, bone) {
-  const n = geo.attributes.position.count;
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array(n).fill([bone, 0, 0, 0]).flat(), 4));
-  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array(n).fill([1, 0, 0, 0]).flat(), 4));
-  return geo;
 }
 
 /* ---------- Animasi: rotasi joint per waktu ---------- */
@@ -375,10 +220,11 @@ export const ACTIONS = {
   jump: { label: 'Lompat', period: 1.5 },
   wave: { label: 'Dadah', period: 1.8 },
   spin: { label: 'Putar', period: 2.4 },
+  tpose: { label: 'Pose T', period: 1 },
 };
 const ease = t => t * t * (3 - 2 * t);
 function pose(rig, action, time) {
-  const { bones, root } = rig;
+  const { bones, root, rest: REST } = rig;
   const b = n => bones[INDEX[n]].rotation;
   bones.forEach(x => x.rotation.set(0, 0, 0));
   bones[0].position.y = REST.pelvis.y; root.rotation.y = 0;
@@ -389,10 +235,13 @@ function pose(rig, action, time) {
     b(`shoulder${s}`).set(swing, 0, -down * k);
     b(`elbow${s}`).set(0, -bend * k, 0);
   };
-  arm('L', 1.3); arm('R', 1.3);
-  if (action === 'idle') {
+  const hang = rig.girl ? 1.02 : 1.2; // sudut lengan turun; rok butuh sedikit lebih lebar
+  arm('L', hang); arm('R', hang);
+  if (action === 'tpose') {
+    arm('L', 0, 0, 0); arm('R', 0, 0, 0);
+  } else if (action === 'idle') {
     b('spine2').x = Math.sin(w) * .015; b('head').y = Math.sin(w) * .14;
-    arm('L', 1.3 + Math.sin(w) * .03); arm('R', 1.3 + Math.sin(w) * .03);
+    arm('L', hang + Math.sin(w) * .03); arm('R', hang + Math.sin(w) * .03);
   } else if (action === 'walk' || action === 'run') {
     const run = action === 'run';
     for (const [s, ph] of [['L', 0], ['R', Math.PI]]) {
@@ -400,7 +249,7 @@ function pose(rig, action, time) {
       b(`hip${s}`).x = -Math.sin(a) * (run ? .8 : .45) - (run ? .18 : 0);
       b(`knee${s}`).x = .08 + Math.max(0, Math.cos(a)) * (run ? 1.6 : .85);
       b(`ankle${s}`).x = -Math.cos(a) * .12;
-      arm(s, 1.32, Math.sin(a) * (run ? .9 : .4), run ? 1.5 : .3);
+      arm(s, hang, Math.sin(a) * (run ? .9 : .4), run ? 1.5 : .3);
     }
     b('spine1').x = run ? .16 : .03;
     b('chest').y = Math.sin(w) * .1; b('pelvis').y = -Math.sin(w) * .07;
@@ -414,7 +263,7 @@ function pose(rig, action, time) {
       b(`hip${s}`).x = -crouch * .85 - lift * .35;
       b(`knee${s}`).x = crouch * 1.5 + lift * .7;
       b(`ankle${s}`).x = -crouch * .6 + lift * .4;
-      arm(s, 1.3 - lift * 2.1, crouch * .7, .25);
+      arm(s, hang - lift * 2, crouch * .7, .25);
       b(`hip${s}`).z = lift * .1 * k;
     }
     b('spine1').x = crouch * .3; b('head').x = -crouch * .15;
@@ -448,14 +297,18 @@ const loadTexture = url => {
 export function createViewer(canvas, { interactive = true } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: !interactive });
   renderer.setPixelRatio(interactive ? Math.min(devicePixelRatio, 1.75) : 1);
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf4efe9);
   const camera = new THREE.PerspectiveCamera(28, 1, .1, 20);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9a89a, 1.9));
-  const sun = new THREE.DirectionalLight(0xfff4e8, 1.7);
-  sun.position.set(.8, 2.4, 1.8);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb4b4c2, 2.3));
+  const sun = new THREE.DirectionalLight(0xfffaf4, 1.3);
+  sun.position.set(-.6, 2.2, 1.8); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 4; sun.shadow.bias = -.0006; sun.shadow.normalBias = .006;
+  Object.assign(sun.shadow.camera, { left: -.9, right: .9, top: 1.5, bottom: -.6 });
   scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xe4e8ff, .35);
+  fill.position.set(1, .2, .6); scene.add(fill);
   // Bayangan lembut dari gradasi: jauh lebih ringan di HP daripada shadow map.
   const g2d = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }).getContext('2d');
   const grad = g2d.createRadialGradient(64, 64, 4, 64, 64, 62);
@@ -478,7 +331,7 @@ export function createViewer(canvas, { interactive = true } = {}) {
     camera.lookAt(0, .65, 0);
     if (rig) {
       pose(rig, action, clock);
-      shadow.scale.setScalar(Math.max(.5, 1 - Math.max(0, rig.bones[0].position.y - REST.pelvis.y) * 2));
+      shadow.scale.setScalar(Math.max(.5, 1 - Math.max(0, rig.bones[0].position.y - rig.rest.pelvis.y) * 2));
     }
     if (helper) helper.update();
     renderer.render(scene, camera);
@@ -488,21 +341,30 @@ export function createViewer(canvas, { interactive = true } = {}) {
     frame(); raf = requestAnimationFrame(loop);
   }
 
-  // Penampil kerangka: bola biru di tiap joint seperti gambar referensi.
+  // Penampil kerangka seperti foto referensi: bola di joint, tulang belah ketupat.
   function makeHelper() {
     const group = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x4f8ff0, depthTest: false, transparent: true });
-    const dots = rig.bones.map(() => new THREE.Mesh(new THREE.SphereGeometry(.011, 12, 8), mat));
-    const links = rig.bones.slice(1).map(() => new THREE.Mesh(new THREE.CylinderGeometry(.0015, .006, 1, 6).translate(0, .5, 0), mat));
-    [...dots, ...links].forEach(m => { m.renderOrder = 9; group.add(m); });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x78aaf5, emissive: 0x1c3f7a, flatShading: true, transparent: true, opacity: .92, depthTest: false });
+    const add = geo => { const x = new THREE.Mesh(geo, mat); x.renderOrder = 9; group.add(x); return x; };
+    const radius = n => /^(chest)$|^(shoulder|elbow|wrist|hip|knee)/.test(n) ? .0135 : .0095;
+    const dots = rig.bones.map(b => add(new THREE.SphereGeometry(radius(b.name), 14, 10)));
+    const shape = [[0, 0], [1, .18], [.15, 1], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y));
+    const links = rig.bones.slice(1).map(() => add(new THREE.LatheGeometry(shape, 6)));
+    const tip = add(new THREE.LatheGeometry(shape, 6));
     const a = V(0, 0), c = V(0, 0), up = V(0, 1);
+    const stretch = (link, from, to) => {
+      link.position.copy(from);
+      c.copy(to).sub(from);
+      const len = c.length(), w = Math.min(.011, len * .16);
+      link.scale.set(w, len, w);
+      link.quaternion.setFromUnitVectors(up, c.normalize());
+    };
+    const to = V(0, 0);
     group.update = () => {
       rig.bones.forEach((bone, i) => bone.getWorldPosition(dots[i].position));
-      rig.bones.slice(1).forEach((bone, i) => {
-        bone.parent.getWorldPosition(a); bone.getWorldPosition(c);
-        links[i].position.copy(a); c.sub(a); links[i].scale.y = c.length();
-        links[i].quaternion.setFromUnitVectors(up, c.normalize());
-      });
+      rig.bones.slice(1).forEach((bone, i) => stretch(links[i], bone.parent.getWorldPosition(a), bone.getWorldPosition(to)));
+      const head = rig.bones[INDEX.head];
+      stretch(tip, head.getWorldPosition(a), head.localToWorld(to.set(0, .09, .006)));
     };
     return group;
   }
@@ -543,6 +405,7 @@ export function createViewer(canvas, { interactive = true } = {}) {
       if (rig) {
         scene.remove(rig.root);
         rig.root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+        Object.values(rig.mats).forEach(x => x.dispose());
         rig.skeleton.dispose();
       }
       rig = buildCharacter(look, tex);

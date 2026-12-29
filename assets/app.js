@@ -109,7 +109,7 @@ age.oninput = showAge; showAge();
 
 /* ---------- Detail produk: foto / 3D / video ---------- */
 const dlg = $('#product'), canvas = $('#pCanvas'), video = $('#pVideo');
-const ACT = { idle: 'Diam', walk: 'Jalan', run: 'Lari', jump: 'Lompat', wave: 'Dadah', spin: 'Putar' };
+const ACT = { idle: 'Diam', walk: 'Jalan', run: 'Lari', jump: 'Lompat', wave: 'Dadah', spin: 'Putar', tpose: 'Pose T' };
 let current, size, tab = 'foto', action = 'walk', viewer, bonesOn = false, dummyOn = false, request = 0;
 
 $('#actions').innerHTML = Object.entries(ACT).map(([k, v]) => `<button data-a="${k}">${icon(k)}<span>${v}</span></button>`).join('')
